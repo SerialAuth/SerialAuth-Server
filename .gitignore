@@ -1,0 +1,7 @@
+/Build/
+/CMakeUserPresets.json
+
+.vscode/
+
+*.key
+*.pem

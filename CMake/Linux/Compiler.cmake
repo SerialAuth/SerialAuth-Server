@@ -1,0 +1,25 @@
+add_compile_options(
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wconversion
+    -Wsign-conversion
+    -Wshadow
+    -Wold-style-cast
+    -Wformat=2
+    -Wimplicit-fallthrough
+    -Werror
+    -fno-exceptions
+    -fno-rtti
+    -fstack-protector-strong
+    -fstack-clash-protection
+    -fPIE
+    -D_GLIBCXX_ASSERTIONS
+    $<$<CONFIG:Release>:-D_FORTIFY_SOURCE=3>
+)
+
+add_link_options(
+    -pie
+    -Wl,-z,relro,-z,now
+    -Wl,-z,noexecstack
+)

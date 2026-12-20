@@ -1,0 +1,28 @@
+name: Linux
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        preset:
+          - debug
+          - release
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates clang cmake git ninja-build
+      - uses: actions/checkout@v7
+      - run: sh Scripts/Linux/Compile.sh ${{ matrix.preset }}
