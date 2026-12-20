@@ -7,3 +7,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CMake/Linux/Compiler.cmake)
 include(CMake/Module.cmake)
+
+file(GLOB modules CONFIGURE_DEPENDS SerialAuth.*/CMakeLists.txt)
+
+foreach(module IN LISTS modules)
+    cmake_path(GET module PARENT_PATH folder)
+    add_subdirectory(${folder})
+endforeach()
