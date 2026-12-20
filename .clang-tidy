@@ -14,6 +14,7 @@ Checks:
   - -cppcoreguidelines-pro-type-vararg
   - misc-*
   - modernize-*
+  - -modernize-deprecated-headers
   - -modernize-use-nodiscard
   - -modernize-use-trailing-return-type
   - performance-*
@@ -27,6 +28,7 @@ HeaderFilterRegex: '/SerialAuth\.[A-Za-z]+/'
 FormatStyle: none
 CheckOptions:
   concurrency-mt-unsafe.FunctionSet: glibc
+  misc-include-cleaner.IgnoreHeaders: 'bits/.*'
   misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
   readability-identifier-length.IgnoredLoopCounterNames: '^[xyzw]$'
   readability-identifier-length.IgnoredParameterNames: '^[xyzw]$'
