@@ -17,6 +17,21 @@ namespace SerialAuth::HTTP
     {
         constexpr std::size_t HeadLimit = 16384;
 
+        constexpr std::string_view Status =
+            "HTTP/1.1 200 OK\r\n"
+            "Content-Type: application/json\r\n"
+            "Content-Length: 15\r\n"
+            "\r\n"
+            "{\"status\":\"ok\"}";
+
+        constexpr std::string_view StatusClosing =
+            "HTTP/1.1 200 OK\r\n"
+            "Content-Type: application/json\r\n"
+            "Content-Length: 15\r\n"
+            "Connection: close\r\n"
+            "\r\n"
+            "{\"status\":\"ok\"}";
+
         constexpr std::string_view NotFound =
             "HTTP/1.1 404 Not Found\r\n"
             "Content-Length: 0\r\n"
@@ -96,13 +111,15 @@ namespace SerialAuth::HTTP
                 return false;
             }
 
+            const bool isStatusRequest = request->method == "GET" && request->target == "/status";
+
             if (!request->isKeptAlive)
             {
-                output.append(NotFoundClosing);
+                output.append(isStatusRequest ? StatusClosing : NotFoundClosing);
                 return false;
             }
 
-            output.append(NotFound);
+            output.append(isStatusRequest ? Status : NotFound);
             m_bodyLeft = request->contentLength;
         }
 
