@@ -26,3 +26,28 @@ jobs:
           apt-get install -y --no-install-recommends build-essential ca-certificates clang cmake git ninja-build
       - uses: actions/checkout@v7
       - run: sh Scripts/Linux/Compile.sh ${{ matrix.preset }}
+
+  migrations:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-trixie
+        env:
+          POSTGRES_DB: serialauth
+          POSTGRES_PASSWORD: postgres
+        options: --health-cmd "pg_isready -h localhost" --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git postgresql-client
+      - uses: actions/checkout@v7
+      - run: sh Scripts/Linux/Migrate.sh
+      - run: |
+          output=$(sh Scripts/Linux/Migrate.sh)
+          test -z "$output"
