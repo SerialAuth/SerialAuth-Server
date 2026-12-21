@@ -1,5 +1,5 @@
 function(add_serialauth_module name)
-    cmake_parse_arguments(PARSE_ARGV 1 module "EXECUTABLE" "" "DEPENDS")
+    cmake_parse_arguments(PARSE_ARGV 1 module "EXECUTABLE" "" "DEPENDS;LIBRARIES")
     set(target SerialAuth.${name})
     file(GLOB_RECURSE files CONFIGURE_DEPENDS *.hpp *.cpp)
     set(sources ${files})
@@ -18,5 +18,5 @@ function(add_serialauth_module name)
     endif()
 
     target_include_directories(${target} ${scope} ${PROJECT_SOURCE_DIR})
-    target_link_libraries(${target} ${scope} ${module_DEPENDS})
+    target_link_libraries(${target} ${scope} ${module_DEPENDS} ${module_LIBRARIES})
 endfunction()
