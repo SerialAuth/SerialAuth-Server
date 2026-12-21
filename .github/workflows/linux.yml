@@ -23,7 +23,8 @@ jobs:
     steps:
       - run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates clang cmake git ninja-build
+          apt-get install -y --no-install-recommends \
+              build-essential ca-certificates clang cmake git libssl-dev ninja-build
       - uses: actions/checkout@v7
       - run: sh Scripts/Linux/Compile.sh ${{ matrix.preset }}
 
