@@ -1,1 +1,1 @@
-add_serialauth_module(Server EXECUTABLE DEPENDS Logging)
+add_serialauth_module(Server EXECUTABLE DEPENDS Logging HTTP)
