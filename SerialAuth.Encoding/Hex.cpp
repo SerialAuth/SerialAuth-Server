@@ -3,6 +3,7 @@
 
 #include "SerialAuth.Encoding/Hex.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +18,18 @@ namespace SerialAuth::Encoding
     namespace
     {
         constexpr std::string_view Digits = "0123456789abcdef";
+
+        constexpr std::array<std::array<char, 2>, 256> Pairs = []
+        {
+            std::array<std::array<char, 2>, 256> pairs{};
+
+            for (std::size_t value = 0; value < pairs.size(); ++value)
+            {
+                pairs[value] = {Digits[value >> 4U], Digits[value & 0x0FU]};
+            }
+
+            return pairs;
+        }();
 
         constexpr std::array<std::int8_t, 256> Values = []
         {
@@ -39,13 +52,13 @@ namespace SerialAuth::Encoding
 
     void Hex::Append(std::string& output, std::span<const std::uint8_t> bytes)
     {
-        std::size_t position = output.size();
-        output.resize(position + (bytes.size() * 2));
+        const std::size_t start = output.size();
+        output.resize(start + (bytes.size() * 2));
+        std::string::iterator target = output.begin() + static_cast<std::ptrdiff_t>(start);
 
         for (const std::uint8_t byte : bytes)
         {
-            output[position++] = Digits[byte >> 4U];
-            output[position++] = Digits[byte & 0x0FU];
+            target = std::ranges::copy(Pairs[byte], target).out;
         }
     }
 
