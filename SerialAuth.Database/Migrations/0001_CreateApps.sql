@@ -5,5 +5,6 @@ CREATE TABLE apps
 (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name text NOT NULL,
+    key_prefix text CHECK (key_prefix ~ '^[A-Z0-9]{1,16}$'),
     created_at timestamptz NOT NULL DEFAULT now()
 );
