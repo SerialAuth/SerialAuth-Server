@@ -5,9 +5,12 @@
 
 #include <array>
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace SerialAuth::JSON
 {
@@ -15,6 +18,11 @@ namespace SerialAuth::JSON
     {
     public:
         static std::optional<Object> Parse(std::span<char> text);
+        static void Append
+        (
+            std::string& output,
+            std::initializer_list<std::pair<std::string_view, std::string_view>> fields
+        );
 
         std::optional<std::string_view> String(std::string_view name) const;
 
