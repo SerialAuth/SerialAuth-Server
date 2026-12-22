@@ -7,10 +7,13 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace SerialAuth::JSON
 {
@@ -18,6 +21,7 @@ namespace SerialAuth::JSON
     {
         constexpr std::string_view EscapeLetters = "\"\\/bfnrt";
         constexpr std::string_view EscapedCharacters = "\"\\/\b\f\n\r\t";
+        constexpr std::string_view HexDigits = "0123456789abcdef";
 
         constexpr std::array<bool, 256> Plain = []
         {
@@ -185,6 +189,42 @@ namespace SerialAuth::JSON
 
             return std::nullopt;
         }
+
+        void AppendString(std::string& output, std::string_view text)
+        {
+            output.push_back('"');
+            std::size_t start = 0;
+
+            for (std::size_t position = 0; position < text.size(); ++position)
+            {
+                const char character = text[position];
+
+                if (Plain[static_cast<std::uint8_t>(character)])
+                {
+                    continue;
+                }
+
+                output.append(text.substr(start, position - start));
+                output.push_back('\\');
+                const std::size_t letter = EscapedCharacters.find(character);
+
+                if (letter != std::string_view::npos)
+                {
+                    output.push_back(EscapeLetters[letter]);
+                }
+                else
+                {
+                    output.append("u00");
+                    output.push_back(HexDigits[static_cast<std::uint8_t>(character) >> 4U]);
+                    output.push_back(HexDigits[static_cast<std::uint8_t>(character) & 0x0FU]);
+                }
+
+                start = position + 1;
+            }
+
+            output.append(text.substr(start));
+            output.push_back('"');
+        }
     }
 
     std::optional<Object> Object::Parse(std::span<char> text)
@@ -234,6 +274,31 @@ namespace SerialAuth::JSON
         }
 
         return object;
+    }
+
+    void Object::Append
+    (
+        std::string& output,
+        std::initializer_list<std::pair<std::string_view, std::string_view>> fields
+    )
+    {
+        output.push_back('{');
+        bool isFirst = true;
+
+        for (const auto& [name, value] : fields)
+        {
+            if (!isFirst)
+            {
+                output.push_back(',');
+            }
+
+            isFirst = false;
+            AppendString(output, name);
+            output.push_back(':');
+            AppendString(output, value);
+        }
+
+        output.push_back('}');
     }
 
     std::optional<std::string_view> Object::String(std::string_view name) const
