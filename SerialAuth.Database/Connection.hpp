@@ -26,6 +26,7 @@ namespace SerialAuth::Database
         ~Connection();
 
         std::optional<Result> Execute(std::string_view statement, std::initializer_list<std::string_view> parameters);
+        bool Execute(std::string_view statement, std::initializer_list<std::string_view> parameters, Result& result);
 
     private:
         explicit Connection(int socket);
@@ -33,6 +34,7 @@ namespace SerialAuth::Database
         std::optional<std::string_view> ReadMessage();
 
         int m_socket = -1;
+        std::string m_request;
         std::string m_received;
         std::size_t m_consumed = 0;
         std::vector<std::string> m_statements;
