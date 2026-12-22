@@ -289,12 +289,12 @@ namespace SerialAuth::JSON
         {
             if (!isFirst)
             {
-                output.push_back(',');
+                output.append(", ");
             }
 
             isFirst = false;
             AppendString(output, name);
-            output.push_back(':');
+            output.append(": ");
             AppendString(output, value);
         }
 
