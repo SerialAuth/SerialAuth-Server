@@ -3,19 +3,19 @@
 
 #pragma once
 
-#include <cstddef>
+#include <span>
 #include <string>
-#include <string_view>
+
+#include "SerialAuth.HTTP/Handler.hpp"
 
 namespace SerialAuth::HTTP
 {
     class Connection
     {
     public:
-        bool Receive(std::string_view input, std::string& output);
+        bool Receive(std::span<char> input, Handler& handler, std::string& output);
 
     private:
         std::string m_pending;
-        std::size_t m_bodyLeft = 0;
     };
 }

@@ -7,28 +7,32 @@
 #include <array>
 #include <cerrno>
 #include <cstddef>
+#include <functional>
+#include <memory>
 #include <ranges>
 #include <span>
 #include <stop_token>
 #include <string>
-#include <string_view>
-#include <thread>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include <fcntl.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/socket.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 #include "SerialAuth.HTTP/Connection.hpp"
+#include "SerialAuth.HTTP/Handler.hpp"
 
 namespace SerialAuth::HTTP
 {
     namespace
     {
-        void Work(const std::stop_token& stop, int listener)
+        void Work(const std::stop_token& stop, int listener, Handler& handler)
         {
             const int poll = epoll_create1(EPOLL_CLOEXEC);
             const int wakeup = eventfd(0, EFD_CLOEXEC);
@@ -77,8 +81,8 @@ namespace SerialAuth::HTTP
                     }
 
                     output.clear();
-                    const std::string_view input(buffer.data(), received > 0 ? static_cast<std::size_t>(received) : 0);
-                    const bool isOpen = received > 0 && connections[descriptor].Receive(input, output);
+                    const std::span<char> input(buffer.data(), received > 0 ? static_cast<std::size_t>(received) : 0);
+                    const bool isOpen = received > 0 && connections[descriptor].Receive(input, handler, output);
 
                     if (!output.empty())
                     {
@@ -103,14 +107,14 @@ namespace SerialAuth::HTTP
         }
     }
 
-    Server::Server(int listener)
+    Server::Server(int listener, std::vector<std::unique_ptr<Handler>> handlers)
+        : m_handlers(std::move(handlers))
     {
         fcntl(listener, F_SETFL, fcntl(listener, F_GETFL) | O_NONBLOCK);
-        const unsigned count = std::max(1U, std::thread::hardware_concurrency());
 
-        for (unsigned index = 0; index < count; ++index)
+        for (const std::unique_ptr<Handler>& handler : m_handlers)
         {
-            m_workers.emplace_back(Work, listener);
+            m_workers.emplace_back(Work, listener, std::ref(*handler));
         }
     }
 }
