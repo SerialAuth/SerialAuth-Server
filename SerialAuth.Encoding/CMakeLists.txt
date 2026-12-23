@@ -1,1 +1,0 @@
-add_serialauth_module(Encoding)
