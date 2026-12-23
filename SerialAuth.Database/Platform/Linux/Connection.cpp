@@ -1,0 +1,185 @@
+// Copyright (c) cqlsh
+// Licensed under the SerialAuth License. See LICENSE in the repository root.
+
+#include "SerialAuth.Database/Connection.hpp"
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/un.h>
+
+#include "SerialAuth.Database/Protocol/Message.hpp"
+#include "SerialAuth.Database/Protocol/Number.hpp"
+#include "SerialAuth.Database/Queries/Parameters.hpp"
+#include "SerialAuth.Database/Queries/Result.hpp"
+#include "SerialAuth.Database/Queries/Statement.hpp"
+#include "SerialAuth.Logging/Level.hpp"
+#include "SerialAuth.Logging/Log.hpp"
+#include "SerialAuth.System/Descriptor.hpp"
+
+namespace SerialAuth::Database
+{
+    namespace
+    {
+        constexpr sockaddr_un Address{.sun_family = AF_UNIX, .sun_path = "/run/postgresql/.s.PGSQL.5432"};
+        constexpr timeval Timeout{.tv_sec = 5, .tv_usec = 0};
+        constexpr std::size_t ChunkSize = 4096;
+
+        constexpr std::array<std::string_view, 12> Settings
+        {
+            "user", "serialauth",
+            "database", "serialauth",
+            "TimeZone", "UTC",
+            "plan_cache_mode", "force_generic_plan",
+            "enable_seqscan", "off",
+            "statement_timeout", "4s"
+        };
+
+        constexpr std::uint32_t ProtocolVersion = 3U << 16U;
+        constexpr std::size_t CountSize = 2;
+        constexpr std::size_t LengthSize = 4;
+
+        constexpr char ParseMessage = 'P';
+        constexpr char BindMessage = 'B';
+        constexpr char ExecuteMessage = 'E';
+        constexpr char SyncMessage = 'S';
+
+        constexpr char RowMessage = 'D';
+        constexpr char ErrorMessage = 'E';
+        constexpr char ReadyMessage = 'Z';
+        constexpr char ErrorText = 'M';
+    }
+
+    Connection::Connection(std::span<const Queries::Statement> statements)
+        : m_statements(statements)
+    {}
+
+    std::optional<Queries::Result> Connection::Execute
+    (
+        const Queries::Statement& statement,
+        const Queries::Parameters& parameters
+    )
+    {
+        const std::string count = Protocol::Number::Encode(parameters.count, CountSize);
+        const std::string binary{'\0', '\1', '\0', '\1'};
+        const std::string allRows(5, '\0');
+
+        const std::string bind = '\0' + std::string(statement.name) + '\0' + binary + count + parameters.data + binary;
+
+        const std::string messages = Protocol::Message::Encode(BindMessage, bind)
+                                   + Protocol::Message::Encode(ExecuteMessage, allRows)
+                                   + Protocol::Message::Encode(SyncMessage, "");
+
+        const bool isSent = Send(messages) || (Open() && Send(messages));
+        std::optional<Queries::Result> result = isSent ? Receive() : std::nullopt;
+
+        if (!result)
+        {
+            Logging::Log::Write(Logging::Level::Error, "database query failed");
+            m_socket = System::Descriptor(-1);
+        }
+
+        return result;
+    }
+
+    bool Connection::Open()
+    {
+        m_socket = System::Descriptor(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
+        setsockopt(m_socket.number, SOL_SOCKET, SO_RCVTIMEO, &Timeout, sizeof(Timeout));
+
+        if (connect(m_socket.number, std::bit_cast<const sockaddr*>(&Address), sizeof(Address)) != 0)
+        {
+            return false;
+        }
+
+        std::string startup = Protocol::Number::Encode(ProtocolVersion, LengthSize);
+
+        for (const std::string_view setting : Settings)
+        {
+            startup += std::string(setting) + '\0';
+        }
+
+        startup += '\0';
+        const std::string length = Protocol::Number::Encode(LengthSize + startup.size(), LengthSize);
+
+        std::string prepare;
+
+        for (const Queries::Statement& statement : m_statements)
+        {
+            const std::string types = Protocol::Number::Encode(0, CountSize);
+            const std::string parse = std::string(statement.name) + '\0' + std::string(statement.text) + '\0' + types;
+            prepare += Protocol::Message::Encode(ParseMessage, parse);
+        }
+
+        prepare += Protocol::Message::Encode(SyncMessage, "");
+        return Send(length + startup) && Receive() && Send(prepare) && Receive();
+    }
+
+    bool Connection::Send(std::string_view messages) const
+    {
+        const ssize_t sent = send(m_socket.number, messages.data(), messages.size(), MSG_NOSIGNAL);
+        return std::cmp_equal(sent, messages.size());
+    }
+
+    std::optional<Queries::Result> Connection::Receive() const
+    {
+        Queries::Result result;
+        std::string input;
+        std::string_view rest;
+
+        while (true)
+        {
+            const std::optional<Protocol::Message> message = Protocol::Message::Decode(rest);
+
+            if (!message)
+            {
+                std::array<char, ChunkSize> chunk{};
+                const ssize_t size = recv(m_socket.number, chunk.data(), chunk.size(), 0);
+
+                if (size <= 0)
+                {
+                    return std::nullopt;
+                }
+
+                input = std::string(rest) + std::string(chunk.data(), static_cast<std::size_t>(size));
+                rest = input;
+                continue;
+            }
+
+            if (message->type == ReadyMessage)
+            {
+                return result;
+            }
+
+            if (message->type == RowMessage && !result.Add(message->body))
+            {
+                return std::nullopt;
+            }
+
+            if (message->type == ErrorMessage)
+            {
+                for (const auto field : std::views::split(message->body, '\0'))
+                {
+                    const std::string_view text(field.begin(), field.end());
+
+                    if (text.starts_with(ErrorText))
+                    {
+                        Logging::Log::Write(Logging::Level::Error, text.substr(1));
+                    }
+                }
+
+                return std::nullopt;
+            }
+        }
+    }
+}

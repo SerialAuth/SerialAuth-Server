@@ -1,1 +1,1 @@
-add_serialauth_module(Database DEPENDS System)
+add_serialauth_module(Database DEPENDS Logging System)
