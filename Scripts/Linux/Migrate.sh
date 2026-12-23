@@ -2,6 +2,7 @@
 set -eu
 
 cd "$(dirname "$0")/../.."
+
 applied=$(psql -X -q -t -A -v ON_ERROR_STOP=1 -d serialauth \
     -c 'SET client_min_messages = warning' \
     -c 'CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY)' \
@@ -10,7 +11,7 @@ applied=$(psql -X -q -t -A -v ON_ERROR_STOP=1 -d serialauth \
 for file in SerialAuth.Database/Migrations/*.sql; do
     name="${file##*/}"
 
-    if printf '%s\n' "$applied" | grep -qxF "$name"; then
+    if [ ! -e "$file" ] || printf '%s\n' "$applied" | grep -qxF "$name"; then
         continue
     fi
 
