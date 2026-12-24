@@ -1,0 +1,98 @@
+// Copyright (c) cqlsh
+// Licensed under the SerialAuth License. See LICENSE in the repository root.
+
+#include "SerialAuth.HTTP/Network/Worker.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include <sys/epoll.h>
+#include <sys/socket.h>
+
+#include "SerialAuth.HTTP/Handler.hpp"
+#include "SerialAuth.HTTP/Messages/Exchange.hpp"
+#include "SerialAuth.HTTP/Network/Connection.hpp"
+#include "SerialAuth.System/Descriptor.hpp"
+
+namespace SerialAuth::HTTP::Network
+{
+    namespace
+    {
+        constexpr int EventLimit = 64;
+
+        bool Watch(const System::Descriptor& poll, int number, std::uint32_t events)
+        {
+            epoll_event event{.events = events, .data = {.fd = number}};
+            return epoll_ctl(poll.number, EPOLL_CTL_ADD, number, &event) == 0;
+        }
+    }
+
+    void Worker::Run(const System::Descriptor& listener, const System::Descriptor& shutdown, Handler& handler)
+    {
+        const System::Descriptor poll(epoll_create1(EPOLL_CLOEXEC));
+        Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE);
+        Watch(poll, shutdown.number, EPOLLIN);
+
+        std::unordered_map<int, Connection> connections;
+        std::array<epoll_event, EventLimit> events{};
+
+        std::vector<Messages::Exchange> exchanges;
+        std::vector<std::pair<int, std::size_t>> active;
+        bool isRunning = true;
+
+        while (isRunning)
+        {
+            const int count = std::max(epoll_wait(poll.number, events.data(), EventLimit, -1), 0);
+            exchanges.clear();
+            active.clear();
+
+            for (const epoll_event& event : std::span(events).first(static_cast<std::size_t>(count)))
+            {
+                const int number = event.data.fd;
+
+                if (number == shutdown.number)
+                {
+                    isRunning = false;
+                    continue;
+                }
+
+                if (number != listener.number)
+                {
+                    connections.at(number).Receive(exchanges);
+                    active.emplace_back(number, exchanges.size());
+                    continue;
+                }
+
+                const int client = accept4(listener.number, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+                connections.try_emplace(client, System::Descriptor(client));
+
+                if (!Watch(poll, client, EPOLLIN))
+                {
+                    connections.erase(client);
+                }
+
+                epoll_ctl(poll.number, EPOLL_CTL_DEL, listener.number, nullptr);
+                Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE);
+            }
+
+            handler.Handle(exchanges);
+            std::size_t first = 0;
+
+            for (const auto& [number, last] : active)
+            {
+                if (!connections.at(number).Send(std::span(exchanges).subspan(first, last - first)))
+                {
+                    connections.erase(number);
+                }
+
+                first = last;
+            }
+        }
+    }
+}
