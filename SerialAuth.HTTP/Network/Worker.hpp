@@ -1,0 +1,16 @@
+// Copyright (c) cqlsh
+// Licensed under the SerialAuth License. See LICENSE in the repository root.
+
+#pragma once
+
+#include "SerialAuth.HTTP/Handler.hpp"
+#include "SerialAuth.System/Descriptor.hpp"
+
+namespace SerialAuth::HTTP::Network
+{
+    class Worker
+    {
+    public:
+        static void Run(const System::Descriptor& listener, const System::Descriptor& shutdown, Handler& handler);
+    };
+}
