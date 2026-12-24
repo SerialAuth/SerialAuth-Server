@@ -17,8 +17,6 @@ namespace SerialAuth::Licensing::Checks
 
         Encoding::UUID::Bytes app;
         std::string_view key;
-
         std::string_view hardwareID;
-        std::string_view nonce;
     };
 }
