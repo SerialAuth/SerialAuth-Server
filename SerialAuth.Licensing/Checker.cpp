@@ -1,0 +1,62 @@
+// Copyright (c) cqlsh
+// Licensed under the SerialAuth License. See LICENSE in the repository root.
+
+#include "SerialAuth.Licensing/Checker.hpp"
+
+#include <chrono>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "SerialAuth.Crypto/Hmac.hpp"
+#include "SerialAuth.Licensing/Checks/Request.hpp"
+#include "SerialAuth.Licensing/Checks/Response.hpp"
+#include "SerialAuth.Licensing/Checks/Status.hpp"
+#include "SerialAuth.Licensing/Licenses/License.hpp"
+
+namespace SerialAuth::Licensing
+{
+    Checker::Checker(Crypto::Hmac hmac)
+        : m_store(std::move(hmac))
+    {}
+
+    std::vector<Checks::Response> Checker::Check(std::span<const Checks::Request> requests)
+    {
+        std::optional<std::vector<Licenses::License>> licenses = m_store.Find(requests);
+        const std::string_view status = licenses ? Checks::Status::Invalid : Checks::Status::Unavailable;
+        std::vector<Checks::Response> responses(requests.size(), {.status = status, .expires = std::nullopt});
+
+        if (!licenses)
+        {
+            return responses;
+        }
+
+        const std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
+
+        for (Licenses::License& license : *licenses)
+        {
+            Checks::Response& response = responses[license.position];
+
+            if (license.expires && *license.expires <= now)
+            {
+                response.status = Checks::Status::Expired;
+                continue;
+            }
+
+            const bool isActivated = license.isBound && license.expires;
+
+            if (!isActivated && !m_store.Activate(license, requests[license.position]))
+            {
+                response.status = Checks::Status::Unavailable;
+                continue;
+            }
+
+            response.status = license.expires ? Checks::Status::Valid : Checks::Status::DeviceLimit;
+            response.expires = license.expires;
+        }
+
+        return responses;
+    }
+}
