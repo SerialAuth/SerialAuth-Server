@@ -1,1 +1,1 @@
-add_serialauth_module(Server EXECUTABLE DEPENDS Crypto Encoding HTTP Licensing Logging System)
+add_serialauth_module(Server EXECUTABLE DEPENDS Crypto Encoding HTTP Licensing Logging)
