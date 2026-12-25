@@ -80,4 +80,9 @@ namespace SerialAuth::HTTP::Network
     {
         return std::chrono::steady_clock::now() - m_lastRequest >= Timeout;
     }
+
+    bool Connection::IsOlderThan(const Connection& other) const
+    {
+        return m_lastRequest < other.m_lastRequest;
+    }
 }

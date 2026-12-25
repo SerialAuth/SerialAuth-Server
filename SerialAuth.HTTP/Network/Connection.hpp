@@ -23,6 +23,7 @@ namespace SerialAuth::HTTP::Network
         bool Send(std::span<const Messages::Exchange> exchanges) const;
 
         bool IsExpired() const;
+        bool IsOlderThan(const Connection& other) const;
 
     private:
         System::Descriptor m_socket;

@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include "SerialAuth.HTTP/Handler.hpp"
 #include "SerialAuth.System/Descriptor.hpp"
 
@@ -11,6 +13,12 @@ namespace SerialAuth::HTTP::Network
     class Worker
     {
     public:
-        static void Run(const System::Descriptor& listener, const System::Descriptor& shutdown, Handler& handler);
+        static void Run
+        (
+            const System::Descriptor& listener,
+            const System::Descriptor& shutdown,
+            Handler& handler,
+            std::size_t workerCount
+        );
     };
 }

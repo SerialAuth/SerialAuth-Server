@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <sys/epoll.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 
 #include "SerialAuth.HTTP/Handler.hpp"
@@ -32,7 +33,7 @@ namespace SerialAuth::HTTP::Network
     namespace
     {
         constexpr int EventLimit = 64;
-        constexpr std::size_t ConnectionLimit = 4096;
+        constexpr rlim_t ConnectionLimit = 4096;
         constexpr int CleanupInterval = 10000;
 
         bool Watch(const System::Descriptor& poll, int number, std::uint32_t events)
@@ -42,7 +43,13 @@ namespace SerialAuth::HTTP::Network
         }
     }
 
-    void Worker::Run(const System::Descriptor& listener, const System::Descriptor& shutdown, Handler& handler)
+    void Worker::Run
+    (
+        const System::Descriptor& listener,
+        const System::Descriptor& shutdown,
+        Handler& handler,
+        std::size_t workerCount
+    )
     {
         const System::Descriptor poll(epoll_create1(EPOLL_CLOEXEC));
 
@@ -56,6 +63,10 @@ namespace SerialAuth::HTTP::Network
             Logging::Log::Write(Logging::Level::Error, "failed to start worker thread: " + reason);
             std::quick_exit(EXIT_FAILURE);
         }
+
+        rlimit files{};
+        getrlimit(RLIMIT_NOFILE, &files);
+        const std::size_t connectionLimit = std::min(files.rlim_cur / workerCount * 3 / 4, ConnectionLimit);
 
         std::unordered_map<int, Connection> connections;
         std::array<epoll_event, EventLimit> events{};
@@ -101,7 +112,7 @@ namespace SerialAuth::HTTP::Network
 
                 connections.try_emplace(client, System::Descriptor(client));
 
-                if (connections.size() > ConnectionLimit || !Watch(poll, client, EPOLLIN))
+                if (!Watch(poll, client, EPOLLIN))
                 {
                     connections.erase(client);
                 }
@@ -122,6 +133,16 @@ namespace SerialAuth::HTTP::Network
                 }
 
                 first = last;
+            }
+
+            if (connections.size() > connectionLimit)
+            {
+                const auto isOlder = [](const auto& left, const auto& right)
+                {
+                    return left.second.IsOlderThan(right.second);
+                };
+
+                connections.erase(std::ranges::min_element(connections, isOlder));
             }
 
             const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();

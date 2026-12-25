@@ -26,7 +26,14 @@ namespace SerialAuth::HTTP
 
         for (const std::unique_ptr<Handler>& handler : handlers)
         {
-            workers.emplace_back(Network::Worker::Run, std::cref(listener), std::cref(shutdown), std::ref(*handler));
+            workers.emplace_back
+            (
+                Network::Worker::Run,
+                std::cref(listener),
+                std::cref(shutdown),
+                std::ref(*handler),
+                handlers.size()
+            );
         }
     }
 }
