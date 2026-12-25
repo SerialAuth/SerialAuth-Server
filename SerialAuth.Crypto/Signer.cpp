@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,6 +29,7 @@ namespace SerialAuth::Crypto
     {
         constexpr int HalfSize = 32;
         constexpr std::size_t EncodedLimit = 72;
+        constexpr std::size_t KeyIDSize = 8;
     }
 
     Signer::Signer(EVP_PKEY_CTX* context)
@@ -73,7 +75,16 @@ namespace SerialAuth::Crypto
         const bool isValid = context != nullptr && EVP_PKEY_check(context) == 1;
         const bool isReady = isValid && EVP_PKEY_sign_init_ex(context, parameters.data()) == 1;
 
-        return isReady ? std::optional(std::move(signer)) : std::nullopt;
+        const bool hasPublicKey = EVP_PKEY_get_octet_string_param
+        (
+            key.get(),
+            OSSL_PKEY_PARAM_PUB_KEY,
+            signer.m_publicKey.data(),
+            signer.m_publicKey.size(),
+            nullptr
+        ) == 1;
+
+        return isReady && hasPublicKey ? std::optional(std::move(signer)) : std::nullopt;
     }
 
     std::optional<Signer::Signature> Signer::Sign(std::string_view message)
@@ -105,5 +116,10 @@ namespace SerialAuth::Crypto
         BN_bn2binpad(ECDSA_SIG_get0_s(decoded.get()), &signature[HalfSize], HalfSize);
 
         return signature;
+    }
+
+    std::span<const std::uint8_t> Signer::KeyID() const
+    {
+        return std::span(m_publicKey).first(KeyIDSize);
     }
 }

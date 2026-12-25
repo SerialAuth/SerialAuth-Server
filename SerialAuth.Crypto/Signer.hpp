@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -24,10 +25,12 @@ namespace SerialAuth::Crypto
         static std::optional<Signer> Load(const std::string& path);
 
         std::optional<Signature> Sign(std::string_view message);
+        std::span<const std::uint8_t> KeyID() const;
 
     private:
         explicit Signer(EVP_PKEY_CTX* context);
 
         Pointer<EVP_PKEY_CTX, EVP_PKEY_CTX_free> m_context;
+        std::array<std::uint8_t, 65> m_publicKey{};
     };
 }

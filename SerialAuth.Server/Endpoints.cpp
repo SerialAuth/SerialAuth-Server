@@ -24,6 +24,7 @@ namespace SerialAuth::Server
     Endpoints::Endpoints(Credentials credentials)
         : m_checker(std::move(credentials.hmac))
         , m_signer(std::move(credentials.signer))
+        , m_keyID(Encoding::Hex::Encode(m_signer.KeyID()))
     {}
 
     void Endpoints::Handle(std::span<HTTP::Messages::Exchange> exchanges)
@@ -72,7 +73,7 @@ namespace SerialAuth::Server
         for (std::size_t index = 0; index < results.size(); ++index)
         {
             HTTP::Messages::Response& response = *responses[index];
-            std::string body = results[index].Format();
+            std::string body = results[index].Format(m_keyID);
             const std::optional<Crypto::Signer::Signature> signature = m_signer.Sign(messages[index] + body);
 
             if (!signature)

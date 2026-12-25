@@ -16,10 +16,9 @@ namespace SerialAuth::Licensing::Checks
     namespace
     {
         constexpr std::string_view Algorithm = "ES256";
-        constexpr std::string_view KeyID = "1";
     }
 
-    std::string Response::Format() const
+    std::string Response::Format(std::string_view keyID) const
     {
         std::optional<std::string> expiry;
 
@@ -34,7 +33,7 @@ namespace SerialAuth::Licensing::Checks
             {"expires", expiry},
             {"time", Encoding::Timestamp::Format(std::chrono::floor<std::chrono::seconds>(time))},
             {"alg", Algorithm},
-            {"kid", KeyID}
+            {"kid", keyID}
         });
     }
 }

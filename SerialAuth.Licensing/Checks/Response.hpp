@@ -12,7 +12,7 @@ namespace SerialAuth::Licensing::Checks
 {
     struct Response
     {
-        std::string Format() const;
+        std::string Format(std::string_view keyID) const;
 
         std::string_view status;
         std::optional<std::chrono::sys_seconds> expires;

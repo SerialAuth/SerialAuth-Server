@@ -4,6 +4,7 @@
 #pragma once
 
 #include <span>
+#include <string>
 
 #include "SerialAuth.Crypto/Signer.hpp"
 #include "SerialAuth.HTTP/Handler.hpp"
@@ -23,5 +24,6 @@ namespace SerialAuth::Server
     private:
         Licensing::Checker m_checker;
         Crypto::Signer m_signer;
+        std::string m_keyID;
     };
 }
