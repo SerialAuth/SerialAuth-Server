@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "SerialAuth.Database/Protocol/Number.hpp"
 
@@ -35,6 +36,20 @@ namespace SerialAuth::Database::Queries
                 data += Protocol::Number::Encode(number, LengthSize);
             }
         }
+    }
+
+    void Parameters::Add(std::string_view text)
+    {
+        data.reserve(data.size() + LengthSize + text.size());
+
+        data += Protocol::Number::Encode(text.size(), LengthSize);
+        data += text;
+        ++count;
+    }
+
+    void Parameters::Add(std::span<const std::uint8_t> bytes)
+    {
+        Add(std::string_view(std::bit_cast<const char*>(bytes.data()), bytes.size()));
     }
 
     void Parameters::Add(std::span<const std::uint64_t> numbers)

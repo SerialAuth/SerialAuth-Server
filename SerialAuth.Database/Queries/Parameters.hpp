@@ -8,12 +8,16 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace SerialAuth::Database::Queries
 {
     struct Parameters
     {
         using UUID = std::array<std::uint8_t, 16>;
+
+        void Add(std::string_view text);
+        void Add(std::span<const std::uint8_t> bytes);
 
         void Add(std::span<const std::uint64_t> numbers);
         void Add(std::span<const UUID> values);
