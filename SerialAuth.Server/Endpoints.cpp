@@ -46,7 +46,9 @@ namespace SerialAuth::Server
                 continue;
             }
 
-            std::string message(request.body.begin(), request.body.end());
+            std::string message(request.target);
+            message.append("\n").append(request.body.begin(), request.body.end()).append("\n");
+
             const std::optional<Licensing::Checks::Request> check = Licensing::Checks::Request::Parse(request.body);
 
             if (!check)

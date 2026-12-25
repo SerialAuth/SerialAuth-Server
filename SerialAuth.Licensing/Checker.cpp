@@ -48,6 +48,7 @@ namespace SerialAuth::Licensing
         for (const Licenses::License& license : *licenses)
         {
             Checks::Response& response = responses[license.position];
+            response.time = now;
 
             if (!isAvailable && !isDecided(license))
             {

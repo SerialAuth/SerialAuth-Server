@@ -16,5 +16,6 @@ namespace SerialAuth::Licensing::Checks
 
         std::string_view status;
         std::optional<std::chrono::sys_seconds> expires;
+        std::chrono::system_clock::time_point time = std::chrono::system_clock::now();
     };
 }

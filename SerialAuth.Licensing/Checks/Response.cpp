@@ -3,6 +3,7 @@
 
 #include "SerialAuth.Licensing/Checks/Response.hpp"
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,6 +32,7 @@ namespace SerialAuth::Licensing::Checks
         ({
             {"status", status},
             {"expires", expiry},
+            {"time", Encoding::Timestamp::Format(std::chrono::floor<std::chrono::seconds>(time))},
             {"alg", Algorithm},
             {"kid", KeyID}
         });
