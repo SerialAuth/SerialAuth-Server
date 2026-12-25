@@ -52,6 +52,7 @@ namespace SerialAuth::JSON
 
     std::size_t Escape::Find(std::string_view text)
     {
+        static_assert(std::endian::native == std::endian::little);
         std::size_t position = 0;
 
         while (text.size() - position >= sizeof(std::uint64_t))

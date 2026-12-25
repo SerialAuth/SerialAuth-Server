@@ -34,6 +34,7 @@ namespace SerialAuth::Database
         constexpr sockaddr_un Address{.sun_family = AF_UNIX, .sun_path = "/run/postgresql/.s.PGSQL.5432"};
         constexpr timeval Timeout{.tv_sec = 5, .tv_usec = 0};
         constexpr std::size_t ChunkSize = 4096;
+        constexpr std::size_t MessageLimit = 65536;
 
         constexpr std::array<std::string_view, 12> Settings
         {
@@ -147,7 +148,7 @@ namespace SerialAuth::Database
                 std::array<char, ChunkSize> chunk{};
                 const ssize_t size = recv(m_socket.number, chunk.data(), chunk.size(), 0);
 
-                if (size <= 0)
+                if (size <= 0 || rest.size() > MessageLimit)
                 {
                     return std::nullopt;
                 }

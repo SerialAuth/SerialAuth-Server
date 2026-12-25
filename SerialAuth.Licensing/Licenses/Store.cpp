@@ -101,9 +101,16 @@ namespace SerialAuth::Licensing::Licenses
 
         for (const auto& [number, licenseID, expires, isBound] : result->rows)
         {
+            const std::size_t position = number.value_or(0) - 1;
+
+            if (position >= requests.size())
+            {
+                return std::nullopt;
+            }
+
             licenses.push_back
             ({
-                .position = number.value_or(1) - 1,
+                .position = position,
                 .id = licenseID.value_or(0),
                 .isBound = isBound == 1,
                 .expires = ReadTime(expires)

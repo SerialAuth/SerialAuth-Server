@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/signalfd.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include "SerialAuth.HTTP/Handler.hpp"
@@ -34,7 +35,11 @@ int main()
     const char* const targetPID = std::getenv("LISTEN_PID");
     const bool isTarget = targetPID != nullptr && std::strtol(targetPID, nullptr, 10) == getpid();
 
-    if (!isTarget || fcntl(SystemdSocket, F_SETFL, O_NONBLOCK) != 0)
+    int isListening = 0;
+    socklen_t size = sizeof(isListening);
+    getsockopt(SystemdSocket, SOL_SOCKET, SO_ACCEPTCONN, &isListening, &size);
+
+    if (!isTarget || isListening == 0 || fcntl(SystemdSocket, F_SETFL, O_NONBLOCK) != 0)
     {
         Logging::Log::Write(Logging::Level::Error, "no listening socket provided");
         return EXIT_FAILURE;
