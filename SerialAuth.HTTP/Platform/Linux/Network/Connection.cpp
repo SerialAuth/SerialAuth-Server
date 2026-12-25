@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -23,6 +24,7 @@ namespace SerialAuth::HTTP::Network
     namespace
     {
         constexpr std::size_t ChunkSize = 4096;
+        constexpr std::chrono::minutes Timeout(3);
     }
 
     Connection::Connection(System::Descriptor socket)
@@ -54,6 +56,7 @@ namespace SerialAuth::HTTP::Network
             }
 
             m_isOpen = exchange->request.isKeptAlive;
+            m_lastRequest = std::chrono::steady_clock::now();
             exchanges.push_back(std::move(*exchange));
         }
 
@@ -71,5 +74,10 @@ namespace SerialAuth::HTTP::Network
 
         const ssize_t sent = send(m_socket.number, output.data(), output.size(), MSG_NOSIGNAL);
         return m_isOpen && std::cmp_equal(sent, output.size());
+    }
+
+    bool Connection::IsExpired() const
+    {
+        return std::chrono::steady_clock::now() - m_lastRequest >= Timeout;
     }
 }

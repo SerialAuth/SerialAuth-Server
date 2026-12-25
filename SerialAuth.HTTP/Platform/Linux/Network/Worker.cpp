@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -25,6 +26,8 @@ namespace SerialAuth::HTTP::Network
     namespace
     {
         constexpr int EventLimit = 64;
+        constexpr std::size_t ConnectionLimit = 4096;
+        constexpr int CleanupInterval = 10000;
 
         bool Watch(const System::Descriptor& poll, int number, std::uint32_t events)
         {
@@ -44,11 +47,13 @@ namespace SerialAuth::HTTP::Network
 
         std::vector<Messages::Exchange> exchanges;
         std::vector<std::pair<int, std::size_t>> active;
+
+        std::chrono::steady_clock::time_point lastCleanup = std::chrono::steady_clock::now();
         bool isRunning = true;
 
         while (isRunning)
         {
-            const int count = std::max(epoll_wait(poll.number, events.data(), EventLimit, -1), 0);
+            const int count = std::max(epoll_wait(poll.number, events.data(), EventLimit, CleanupInterval), 0);
             exchanges.clear();
             active.clear();
 
@@ -72,7 +77,7 @@ namespace SerialAuth::HTTP::Network
                 const int client = accept4(listener.number, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
                 connections.try_emplace(client, System::Descriptor(client));
 
-                if (!Watch(poll, client, EPOLLIN))
+                if (connections.size() > ConnectionLimit || !Watch(poll, client, EPOLLIN))
                 {
                     connections.erase(client);
                 }
@@ -92,6 +97,14 @@ namespace SerialAuth::HTTP::Network
                 }
 
                 first = last;
+            }
+
+            const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+
+            if (now - lastCleanup >= std::chrono::milliseconds(CleanupInterval))
+            {
+                std::erase_if(connections, [](const auto& entry) { return entry.second.IsExpired(); });
+                lastCleanup = now;
             }
         }
     }

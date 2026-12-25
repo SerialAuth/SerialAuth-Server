@@ -96,6 +96,7 @@ namespace SerialAuth::Database
     {
         m_socket = System::Descriptor(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
         setsockopt(m_socket.number, SOL_SOCKET, SO_RCVTIMEO, &Timeout, sizeof(Timeout));
+        setsockopt(m_socket.number, SOL_SOCKET, SO_SNDTIMEO, &Timeout, sizeof(Timeout));
 
         if (connect(m_socket.number, std::bit_cast<const sockaddr*>(&Address), sizeof(Address)) != 0)
         {

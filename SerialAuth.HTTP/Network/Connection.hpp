@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <span>
 #include <string>
@@ -21,11 +22,15 @@ namespace SerialAuth::HTTP::Network
         void Receive(std::vector<Messages::Exchange>& exchanges);
         bool Send(std::span<const Messages::Exchange> exchanges) const;
 
+        bool IsExpired() const;
+
     private:
         System::Descriptor m_socket;
         bool m_isOpen = true;
 
         std::string m_input;
         std::size_t m_consumed = 0;
+
+        std::chrono::steady_clock::time_point m_lastRequest = std::chrono::steady_clock::now();
     };
 }
