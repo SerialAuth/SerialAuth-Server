@@ -34,15 +34,16 @@ namespace SerialAuth::Licensing
             return responses;
         }
 
-        const std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
+        const std::chrono::system_clock::time_point start = std::chrono::system_clock::now();
 
-        const auto isDecided = [now](const Licenses::License& license)
+        const auto isDecided = [start](const Licenses::License& license)
         {
-            return license.expires && (license.isBound || *license.expires <= now);
+            return license.expires && (license.isBound || *license.expires <= start);
         };
 
         const std::span<Licenses::License> pending(std::ranges::stable_partition(*licenses, isDecided));
         const bool isAvailable = pending.empty() || m_store.Activate(pending, requests);
+        const std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
 
         for (const Licenses::License& license : *licenses)
         {
