@@ -9,13 +9,13 @@ UPDATE licenses SET activated_at = coalesce(activated_at, now()) WHERE id = lice
     WHERE license_id = license
 ));
 
-INSERT INTO devices (license_id, hwid_hash) SELECT license, device FROM licenses WHERE id = license AND max_devices >
+IF FOUND THEN INSERT INTO devices (license_id, hwid_hash) SELECT license, device FROM licenses WHERE id = license AND max_devices >
 (
     SELECT count(*) FROM devices
     WHERE license_id = license
 )
 
-ON CONFLICT DO NOTHING;
+ON CONFLICT DO NOTHING; END IF;
 
 RETURN activated_at + duration FROM licenses WHERE id = license AND (max_devices IS NULL OR EXISTS
 (
