@@ -1,1 +1,1 @@
-add_serialauth_module(HTTP DEPENDS System)
+add_serialauth_module(HTTP DEPENDS Logging System)

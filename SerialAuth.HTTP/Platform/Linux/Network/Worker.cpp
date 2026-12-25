@@ -5,10 +5,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <span>
+#include <string>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -19,6 +23,8 @@
 #include "SerialAuth.HTTP/Handler.hpp"
 #include "SerialAuth.HTTP/Messages/Exchange.hpp"
 #include "SerialAuth.HTTP/Network/Connection.hpp"
+#include "SerialAuth.Logging/Level.hpp"
+#include "SerialAuth.Logging/Log.hpp"
 #include "SerialAuth.System/Descriptor.hpp"
 
 namespace SerialAuth::HTTP::Network
@@ -39,8 +45,17 @@ namespace SerialAuth::HTTP::Network
     void Worker::Run(const System::Descriptor& listener, const System::Descriptor& shutdown, Handler& handler)
     {
         const System::Descriptor poll(epoll_create1(EPOLL_CLOEXEC));
-        Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE);
-        Watch(poll, shutdown.number, EPOLLIN);
+
+        if (
+            poll.number < 0
+            || !Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE)
+            || !Watch(poll, shutdown.number, EPOLLIN)
+           )
+        {
+            const std::string reason = std::generic_category().message(errno);
+            Logging::Log::Write(Logging::Level::Error, "failed to start worker thread: " + reason);
+            std::quick_exit(EXIT_FAILURE);
+        }
 
         std::unordered_map<int, Connection> connections;
         std::array<epoll_event, EventLimit> events{};
@@ -75,6 +90,15 @@ namespace SerialAuth::HTTP::Network
                 }
 
                 const int client = accept4(listener.number, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+
+                if (client < 0 && errno != EAGAIN)
+                {
+                    const std::string reason = std::generic_category().message(errno);
+                    Logging::Log::Write(Logging::Level::Error, "failed to accept client connection: " + reason);
+                    epoll_ctl(poll.number, EPOLL_CTL_DEL, listener.number, nullptr);
+                    continue;
+                }
+
                 connections.try_emplace(client, System::Descriptor(client));
 
                 if (connections.size() > ConnectionLimit || !Watch(poll, client, EPOLLIN))
@@ -94,6 +118,7 @@ namespace SerialAuth::HTTP::Network
                 if (!connections.at(number).Send(std::span(exchanges).subspan(first, last - first)))
                 {
                     connections.erase(number);
+                    Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE);
                 }
 
                 first = last;
@@ -104,6 +129,7 @@ namespace SerialAuth::HTTP::Network
             if (now - lastCleanup >= std::chrono::milliseconds(CleanupInterval))
             {
                 std::erase_if(connections, [](const auto& entry) { return entry.second.IsExpired(); });
+                Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE);
                 lastCleanup = now;
             }
         }
