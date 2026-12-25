@@ -13,3 +13,5 @@ CREATE TABLE licenses
     activated_at timestamptz,
     UNIQUE (app_id, key_hash)
 );
+
+GRANT SELECT (id, app_id, key_hash, max_devices, duration, activated_at) ON licenses TO serialauth;

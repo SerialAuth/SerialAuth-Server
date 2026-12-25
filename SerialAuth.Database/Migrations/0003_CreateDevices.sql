@@ -8,3 +8,5 @@ CREATE TABLE devices
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (license_id, hwid_hash)
 );
+
+GRANT SELECT (license_id, hwid_hash) ON devices TO serialauth;
