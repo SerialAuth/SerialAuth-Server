@@ -15,8 +15,7 @@ namespace SerialAuth::Database::Queries
     {
         using UUID = std::array<std::uint8_t, 16>;
 
-        void Add(std::uint64_t number);
-        void Add(const UUID& value);
+        void Add(std::span<const std::uint64_t> numbers);
         void Add(std::span<const UUID> values);
 
         std::string data;

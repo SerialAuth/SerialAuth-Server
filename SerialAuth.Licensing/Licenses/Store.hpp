@@ -20,7 +20,7 @@ namespace SerialAuth::Licensing::Licenses
         explicit Store(Crypto::Hmac hmac);
 
         std::optional<std::vector<License>> Find(std::span<const Checks::Request> requests);
-        bool Activate(License& license, const Checks::Request& request);
+        bool Activate(std::span<License> licenses, std::span<const Checks::Request> requests);
 
     private:
         Crypto::Hmac m_hmac;

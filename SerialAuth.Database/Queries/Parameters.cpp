@@ -20,33 +20,41 @@ namespace SerialAuth::Database::Queries
 
         constexpr std::uint64_t DimensionCount = 1;
         constexpr std::uint64_t HasNulls = 0;
-        constexpr std::uint64_t UUIDType = 2950;
         constexpr std::uint64_t FirstIndex = 1;
+
+        constexpr std::uint64_t NumberType = 20;
+        constexpr std::uint64_t UUIDType = 2950;
+
+        void StartArray(std::string& data, std::uint64_t type, std::size_t count, std::size_t valueSize)
+        {
+            const std::size_t size = HeaderSize + (count * (LengthSize + valueSize));
+            data.reserve(data.size() + LengthSize + size);
+
+            for (const std::uint64_t number : {size, DimensionCount, HasNulls, type, count, FirstIndex})
+            {
+                data += Protocol::Number::Encode(number, LengthSize);
+            }
+        }
     }
 
-    void Parameters::Add(std::uint64_t number)
+    void Parameters::Add(std::span<const std::uint64_t> numbers)
     {
-        data += Protocol::Number::Encode(sizeof(number), LengthSize) + Protocol::Number::Encode(number, sizeof(number));
-        ++count;
-    }
+        const std::string valueSize = Protocol::Number::Encode(sizeof(std::uint64_t), LengthSize);
+        StartArray(data, NumberType, numbers.size(), sizeof(std::uint64_t));
 
-    void Parameters::Add(const UUID& value)
-    {
-        data += Protocol::Number::Encode(value.size(), LengthSize);
-        data.append(std::bit_cast<const char*>(value.data()), value.size());
+        for (const std::uint64_t number : numbers)
+        {
+            data += valueSize;
+            data += Protocol::Number::Encode(number, sizeof(number));
+        }
+
         ++count;
     }
 
     void Parameters::Add(std::span<const UUID> values)
     {
         const std::string valueSize = Protocol::Number::Encode(sizeof(UUID), LengthSize);
-        const std::size_t size = HeaderSize + (values.size() * (LengthSize + sizeof(UUID)));
-        data.reserve(data.size() + LengthSize + size);
-
-        for (const std::uint64_t number : {size, DimensionCount, HasNulls, UUIDType, values.size(), FirstIndex})
-        {
-            data += Protocol::Number::Encode(number, LengthSize);
-        }
+        StartArray(data, UUIDType, values.size(), sizeof(UUID));
 
         for (const UUID& value : values)
         {

@@ -3,8 +3,10 @@
 
 #include "SerialAuth.Licensing/Licenses/Store.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -31,13 +33,13 @@ namespace SerialAuth::Licensing::Licenses
             .text = "SELECT number, license_id, expires_at, is_bound FROM find_licenses($1, $2, $3)"
         };
 
-        constexpr Database::Queries::Statement ActivateLicense
+        constexpr Database::Queries::Statement ActivateLicenses
         {
             .name = "activate",
-            .text = "SELECT activate_license($1, $2)"
+            .text = "SELECT activate_license(unnest($1::bigint[]), unnest($2::uuid[]))"
         };
 
-        constexpr std::array Statements{FindLicenses, ActivateLicense};
+        constexpr std::array Statements{FindLicenses, ActivateLicenses};
 
         std::optional<std::chrono::sys_seconds> ReadTime(const std::optional<std::uint64_t>& value)
         {
@@ -111,29 +113,45 @@ namespace SerialAuth::Licensing::Licenses
         return licenses;
     }
 
-    bool Store::Activate(License& license, const Checks::Request& request)
+    bool Store::Activate(std::span<License> licenses, std::span<const Checks::Request> requests)
     {
-        const std::string message = Key::Normalize(request.key) + std::string(request.hardwareID);
-        const std::optional<Crypto::Hmac::Hash> device = m_hmac.Compute(message);
+        std::ranges::stable_sort(licenses, {}, &License::id);
 
-        if (!device)
+        std::vector<std::uint64_t> ids;
+        std::vector<Crypto::Hmac::Hash> devices;
+
+        for (const License& license : licenses)
         {
-            return false;
+            const Checks::Request& request = requests[license.position];
+            const std::string message = Key::Normalize(request.key) + std::string(request.hardwareID);
+            const std::optional<Crypto::Hmac::Hash> device = m_hmac.Compute(message);
+
+            if (!device)
+            {
+                return false;
+            }
+
+            ids.push_back(license.id);
+            devices.push_back(*device);
         }
 
         Database::Queries::Parameters parameters;
 
-        parameters.Add(license.id);
-        parameters.Add(*device);
+        parameters.Add(ids);
+        parameters.Add(devices);
 
-        const std::optional<Database::Queries::Result> result = m_connection.Execute(ActivateLicense, parameters);
+        const std::optional<Database::Queries::Result> result = m_connection.Execute(ActivateLicenses, parameters);
 
-        if (!result || result->rows.size() != 1)
+        if (!result || result->rows.size() != licenses.size())
         {
             return false;
         }
 
-        license.expires = ReadTime(result->rows[0][0]);
+        for (std::size_t index = 0; index < licenses.size(); ++index)
+        {
+            licenses[index].expires = ReadTime(result->rows[index][0]);
+        }
+
         return true;
     }
 }

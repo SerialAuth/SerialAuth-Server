@@ -3,6 +3,7 @@
 
 #include "SerialAuth.Licensing/Checker.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <optional>
 #include <span>
@@ -35,21 +36,27 @@ namespace SerialAuth::Licensing
 
         const std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
 
-        for (Licenses::License& license : *licenses)
+        const auto isDecided = [now](const Licenses::License& license)
+        {
+            return license.expires && (license.isBound || *license.expires <= now);
+        };
+
+        const std::span<Licenses::License> pending(std::ranges::stable_partition(*licenses, isDecided));
+        const bool isAvailable = pending.empty() || m_store.Activate(pending, requests);
+
+        for (const Licenses::License& license : *licenses)
         {
             Checks::Response& response = responses[license.position];
+
+            if (!isAvailable && !isDecided(license))
+            {
+                response.status = Checks::Status::Unavailable;
+                continue;
+            }
 
             if (license.expires && *license.expires <= now)
             {
                 response.status = Checks::Status::Expired;
-                continue;
-            }
-
-            const bool isActivated = license.isBound && license.expires;
-
-            if (!isActivated && !m_store.Activate(license, requests[license.position]))
-            {
-                response.status = Checks::Status::Unavailable;
                 continue;
             }
 
