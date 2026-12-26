@@ -14,6 +14,7 @@
 #include <string_view>
 #include <utility>
 
+#include <sys/poll.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/un.h>
@@ -32,7 +33,8 @@ namespace SerialAuth::Database
     namespace
     {
         constexpr sockaddr_un Address{.sun_family = AF_UNIX, .sun_path = "/run/postgresql/.s.PGSQL.5432"};
-        constexpr timeval Timeout{.tv_sec = 5, .tv_usec = 0};
+        constexpr timeval SendTimeout{.tv_sec = 5, .tv_usec = 0};
+        constexpr int ReceiveTimeout = 5000;
         constexpr std::size_t ChunkSize = 4096;
         constexpr std::size_t MessageLimit = 65536;
 
@@ -96,8 +98,7 @@ namespace SerialAuth::Database
     bool Connection::Open()
     {
         m_socket = System::Descriptor(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
-        setsockopt(m_socket.number, SOL_SOCKET, SO_RCVTIMEO, &Timeout, sizeof(Timeout));
-        setsockopt(m_socket.number, SOL_SOCKET, SO_SNDTIMEO, &Timeout, sizeof(Timeout));
+        setsockopt(m_socket.number, SOL_SOCKET, SO_SNDTIMEO, &SendTimeout, sizeof(SendTimeout));
 
         if (connect(m_socket.number, std::bit_cast<const sockaddr*>(&Address), sizeof(Address)) != 0)
         {
@@ -146,7 +147,10 @@ namespace SerialAuth::Database
             if (!message)
             {
                 std::array<char, ChunkSize> chunk{};
-                const ssize_t size = recv(m_socket.number, chunk.data(), chunk.size(), 0);
+                pollfd answer{.fd = m_socket.number, .events = POLLIN, .revents = 0};
+
+                const bool isReady = poll(&answer, 1, ReceiveTimeout) > 0;
+                const ssize_t size = isReady ? recv(m_socket.number, chunk.data(), chunk.size(), 0) : -1;
 
                 if (size <= 0 || rest.size() > MessageLimit)
                 {
