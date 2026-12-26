@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -28,10 +29,12 @@ namespace SerialAuth::Database
     private:
         bool Open();
         bool Send(std::string_view messages) const;
-        std::optional<Queries::Result> Receive() const;
+        std::optional<Queries::Result> Receive(int timeout) const;
 
         std::string_view m_role;
         std::span<const Queries::Statement> m_statements;
+
         System::Descriptor m_socket{-1};
+        std::chrono::steady_clock::time_point m_retryTime;
     };
 }

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -33,10 +34,13 @@ namespace SerialAuth::Database
     namespace
     {
         constexpr sockaddr_un Address{.sun_family = AF_UNIX, .sun_path = "/run/postgresql/.s.PGSQL.5432"};
-        constexpr timeval SendTimeout{.tv_sec = 5, .tv_usec = 0};
-        constexpr int ReceiveTimeout = 5000;
         constexpr std::size_t ChunkSize = 4096;
         constexpr std::size_t MessageLimit = 65536;
+
+        constexpr timeval SendTimeout{.tv_sec = 1, .tv_usec = 0};
+        constexpr int OpenTimeout = 1000;
+        constexpr int QueryTimeout = 5000;
+        constexpr std::chrono::seconds RetryDelay(1);
 
         constexpr std::uint32_t ProtocolVersion = 3U << 16U;
         constexpr std::size_t CountSize = 2;
@@ -64,6 +68,11 @@ namespace SerialAuth::Database
         const Queries::Parameters& parameters
     )
     {
+        if (std::chrono::steady_clock::now() < m_retryTime)
+        {
+            return std::nullopt;
+        }
+
         const std::string count = Protocol::Number::Encode(parameters.count, CountSize);
         const std::string binary{'\0', '\1', '\0', '\1'};
         const std::string allRows(5, '\0');
@@ -75,7 +84,12 @@ namespace SerialAuth::Database
                                    + Protocol::Message::Encode(SyncMessage, "");
 
         const bool isSent = Send(messages) || (Open() && Send(messages));
-        std::optional<Queries::Result> result = isSent ? Receive() : std::nullopt;
+        std::optional<Queries::Result> result = isSent ? Receive(QueryTimeout) : std::nullopt;
+
+        if (!isSent)
+        {
+            m_retryTime = std::chrono::steady_clock::now() + RetryDelay;
+        }
 
         if (!result)
         {
@@ -126,7 +140,7 @@ namespace SerialAuth::Database
         }
 
         prepare += Protocol::Message::Encode(SyncMessage, "");
-        return Send(length + startup) && Receive() && Send(prepare) && Receive();
+        return Send(length + startup) && Receive(OpenTimeout) && Send(prepare) && Receive(OpenTimeout);
     }
 
     bool Connection::Send(std::string_view messages) const
@@ -135,7 +149,7 @@ namespace SerialAuth::Database
         return std::cmp_equal(sent, messages.size());
     }
 
-    std::optional<Queries::Result> Connection::Receive() const
+    std::optional<Queries::Result> Connection::Receive(int timeout) const
     {
         Queries::Result result;
         std::size_t position = 0;
@@ -150,7 +164,7 @@ namespace SerialAuth::Database
                 std::array<char, ChunkSize> chunk{};
                 pollfd answer{.fd = m_socket.number, .events = POLLIN, .revents = 0};
 
-                const bool isReady = poll(&answer, 1, ReceiveTimeout) > 0;
+                const bool isReady = poll(&answer, 1, timeout) > 0;
                 const ssize_t size = isReady ? recv(m_socket.number, chunk.data(), chunk.size(), 0) : -1;
 
                 if (size <= 0 || rest.size() > MessageLimit)
