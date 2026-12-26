@@ -38,16 +38,6 @@ namespace SerialAuth::Database
         constexpr std::size_t ChunkSize = 4096;
         constexpr std::size_t MessageLimit = 65536;
 
-        constexpr std::array<std::string_view, 12> Settings
-        {
-            "user", "serialauth",
-            "database", "serialauth",
-            "TimeZone", "UTC",
-            "plan_cache_mode", "force_generic_plan",
-            "enable_seqscan", "off",
-            "statement_timeout", "4s"
-        };
-
         constexpr std::uint32_t ProtocolVersion = 3U << 16U;
         constexpr std::size_t CountSize = 2;
         constexpr std::size_t LengthSize = 4;
@@ -63,8 +53,9 @@ namespace SerialAuth::Database
         constexpr char ErrorText = 'M';
     }
 
-    Connection::Connection(std::span<const Queries::Statement> statements)
-        : m_statements(statements)
+    Connection::Connection(std::string_view role, std::span<const Queries::Statement> statements)
+        : m_role(role)
+        , m_statements(statements)
     {}
 
     std::optional<Queries::Result> Connection::Execute
@@ -105,9 +96,19 @@ namespace SerialAuth::Database
             return false;
         }
 
+        const std::array<std::string_view, 12> settings
+        {
+            "user", m_role,
+            "database", "serialauth",
+            "TimeZone", "UTC",
+            "plan_cache_mode", "force_generic_plan",
+            "enable_seqscan", "off",
+            "statement_timeout", "4s"
+        };
+
         std::string startup = Protocol::Number::Encode(ProtocolVersion, LengthSize);
 
-        for (const std::string_view setting : Settings)
+        for (const std::string_view setting : settings)
         {
             startup += std::string(setting) + '\0';
         }

@@ -17,7 +17,7 @@ namespace SerialAuth::Database
     class Connection
     {
     public:
-        explicit Connection(std::span<const Queries::Statement> statements);
+        Connection(std::string_view role, std::span<const Queries::Statement> statements);
 
         std::optional<Queries::Result> Execute
         (
@@ -30,6 +30,7 @@ namespace SerialAuth::Database
         bool Send(std::string_view messages) const;
         std::optional<Queries::Result> Receive() const;
 
+        std::string_view m_role;
         std::span<const Queries::Statement> m_statements;
         System::Descriptor m_socket{-1};
     };

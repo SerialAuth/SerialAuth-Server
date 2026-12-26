@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -39,6 +40,7 @@ namespace SerialAuth::Licensing::Licenses
             .text = "SELECT activate_license(unnest($1::bigint[]), unnest($2::uuid[]))"
         };
 
+        constexpr std::string_view Role = "serialauth";
         constexpr std::array Statements{FindLicenses, ActivateLicenses};
 
         std::optional<std::chrono::sys_seconds> ReadTime(const std::optional<std::uint64_t>& value)
@@ -57,7 +59,7 @@ namespace SerialAuth::Licensing::Licenses
 
     Store::Store(Crypto::Hmac hmac)
         : m_hmac(std::move(hmac))
-        , m_connection(Statements)
+        , m_connection(Role, Statements)
     {}
 
     std::optional<std::vector<License>> Store::Find(std::span<const Checks::Request> requests)
