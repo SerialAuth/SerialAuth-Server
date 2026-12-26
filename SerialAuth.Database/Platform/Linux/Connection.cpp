@@ -137,11 +137,11 @@ namespace SerialAuth::Database
     std::optional<Queries::Result> Connection::Receive() const
     {
         Queries::Result result;
-        std::string input;
-        std::string_view rest;
+        std::size_t position = 0;
 
         while (true)
         {
+            std::string_view rest = std::string_view(result.data).substr(position);
             const std::optional<Protocol::Message> message = Protocol::Message::Decode(rest);
 
             if (!message)
@@ -157,17 +157,18 @@ namespace SerialAuth::Database
                     return std::nullopt;
                 }
 
-                input = std::string(rest) + std::string(chunk.data(), static_cast<std::size_t>(size));
-                rest = input;
+                result.data.append(chunk.data(), static_cast<std::size_t>(size));
                 continue;
             }
+
+            position = result.data.size() - rest.size();
 
             if (message->type == ReadyMessage)
             {
                 return result;
             }
 
-            if (message->type == RowMessage && !result.Add(message->body))
+            if (message->type == RowMessage && !result.Add(position - message->body.size(), message->body.size()))
             {
                 return std::nullopt;
             }

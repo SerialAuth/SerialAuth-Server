@@ -3,6 +3,7 @@
 
 #include "SerialAuth.Database/Queries/Result.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -20,23 +21,26 @@ namespace SerialAuth::Database::Queries
         constexpr std::uint64_t Null = 0xFFFFFFFF;
     }
 
-    bool Result::Add(std::string_view row)
+    bool Result::Add(std::size_t offset, std::size_t size)
     {
+        const std::string_view whole = std::string_view(data).substr(offset, size);
+        std::string_view row = whole;
+
         if (row.size() < CountSize)
         {
             return false;
         }
 
-        Row values;
+        Row cells;
         const std::uint64_t count = Protocol::Number::Decode(row.substr(0, CountSize));
         row.remove_prefix(CountSize);
 
-        if (count > values.size())
+        if (count > cells.size())
         {
             return false;
         }
 
-        for (std::optional<std::uint64_t>& value : std::span(values).first(count))
+        for (Cell& cell : std::span(cells).first(count))
         {
             if (row.size() < LengthSize)
             {
@@ -51,16 +55,44 @@ namespace SerialAuth::Database::Queries
                 continue;
             }
 
-            if (length > sizeof(*value) || length > row.size())
+            if (length > row.size())
             {
                 return false;
             }
 
-            value = Protocol::Number::Decode(row.substr(0, length));
+            cell.emplace(offset + whole.size() - row.size(), length);
             row.remove_prefix(length);
         }
 
-        rows.push_back(values);
+        rows.push_back(cells);
         return true;
+    }
+
+    std::array<std::optional<std::uint64_t>, 4> Result::Numbers(const Row& row) const
+    {
+        std::array<std::optional<std::uint64_t>, 4> numbers;
+
+        for (std::size_t column = 0; column < row.size(); ++column)
+        {
+            const std::optional<std::string_view> value = Value(row[column]);
+
+            if (value && value->size() <= sizeof(std::uint64_t))
+            {
+                numbers[column] = Protocol::Number::Decode(*value);
+            }
+        }
+
+        return numbers;
+    }
+
+    std::optional<std::string_view> Result::Value(const Cell& cell) const
+    {
+        if (!cell)
+        {
+            return std::nullopt;
+        }
+
+        const auto [offset, size] = *cell;
+        return std::string_view(data).substr(offset, size);
     }
 }

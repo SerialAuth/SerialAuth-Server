@@ -99,8 +99,9 @@ namespace SerialAuth::Licensing::Licenses
 
         std::vector<License> licenses;
 
-        for (const auto& [number, licenseID, expires, isBound] : result->rows)
+        for (const Database::Queries::Result::Row& row : result->rows)
         {
+            const auto [number, licenseID, expires, isBound] = result->Numbers(row);
             const std::size_t position = number.value_or(0) - 1;
 
             if (position >= requests.size())
@@ -156,7 +157,7 @@ namespace SerialAuth::Licensing::Licenses
 
         for (std::size_t index = 0; index < licenses.size(); ++index)
         {
-            licenses[index].expires = ReadTime(result->rows[index][0]);
+            licenses[index].expires = ReadTime(result->Numbers(result->rows[index])[0]);
         }
 
         return true;
