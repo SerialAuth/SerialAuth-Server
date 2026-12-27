@@ -25,6 +25,7 @@ namespace SerialAuth::HTTP::Network
     {
         constexpr std::size_t ChunkSize = 4096;
         constexpr std::chrono::minutes Timeout(3);
+        constexpr std::chrono::seconds DrainTimeout(5);
     }
 
     Connection::Connection(System::Descriptor socket)
@@ -35,10 +36,16 @@ namespace SerialAuth::HTTP::Network
     {
         std::array<char, ChunkSize> chunk{};
         const ssize_t size = recv(m_socket.number, chunk.data(), chunk.size(), 0);
+        const bool isOver = size == 0 || (size < 0 && errno != EAGAIN);
 
-        if (size <= 0)
+        if (isOver)
         {
-            m_isOpen = size < 0 && errno == EAGAIN;
+            m_isOpen = false;
+            m_isDraining = false;
+        }
+
+        if (size <= 0 || m_isDraining)
+        {
             return;
         }
 
@@ -61,10 +68,16 @@ namespace SerialAuth::HTTP::Network
         }
 
         m_consumed = m_input.size() - rest.size();
+        m_isDraining = !m_isOpen && !rest.empty();
     }
 
     bool Connection::Send(std::span<const Messages::Exchange> exchanges) const
     {
+        if (exchanges.empty())
+        {
+            return m_isOpen || m_isDraining;
+        }
+
         std::string output;
 
         for (const Messages::Exchange& exchange : exchanges)
@@ -73,12 +86,18 @@ namespace SerialAuth::HTTP::Network
         }
 
         const ssize_t sent = send(m_socket.number, output.data(), output.size(), MSG_NOSIGNAL);
-        return m_isOpen && std::cmp_equal(sent, output.size());
+
+        if (m_isDraining)
+        {
+            shutdown(m_socket.number, SHUT_WR);
+        }
+
+        return std::cmp_equal(sent, output.size()) && (m_isOpen || m_isDraining);
     }
 
     bool Connection::IsExpired() const
     {
-        return std::chrono::steady_clock::now() - m_lastRequest >= Timeout;
+        return std::chrono::steady_clock::now() - m_lastRequest >= (m_isDraining ? DrainTimeout : Timeout);
     }
 
     bool Connection::IsOlderThan(const Connection& other) const

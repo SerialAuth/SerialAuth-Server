@@ -27,7 +27,9 @@ namespace SerialAuth::HTTP::Network
 
     private:
         System::Descriptor m_socket;
+
         bool m_isOpen = true;
+        bool m_isDraining = false;
 
         std::string m_input;
         std::size_t m_consumed = 0;
