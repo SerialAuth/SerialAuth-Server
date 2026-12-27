@@ -68,7 +68,9 @@ namespace SerialAuth::Database
         const Queries::Parameters& parameters
     )
     {
-        if (std::chrono::steady_clock::now() < m_retryTime)
+        const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+
+        if (start < m_retryTime)
         {
             return std::nullopt;
         }
@@ -88,7 +90,10 @@ namespace SerialAuth::Database
 
         if (!isSent)
         {
-            m_retryTime = std::chrono::steady_clock::now() + RetryDelay;
+            const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now();
+            const bool hasTimedOut = end - start >= std::chrono::milliseconds(OpenTimeout);
+
+            m_retryTime = hasTimedOut ? end + RetryDelay : end;
         }
 
         if (!result)
