@@ -1,1 +1,1 @@
-add_serialauth_module(Accounts DEPENDS Crypto Database)
+add_serialauth_module(Accounts DEPENDS Crypto Database Encoding)
