@@ -33,6 +33,7 @@ namespace SerialAuth::HTTP::Network
     namespace
     {
         constexpr int EventLimit = 64;
+        constexpr int AcceptLimit = 4;
         constexpr rlim_t ConnectionLimit = 4096;
         constexpr int CleanupInterval = 10000;
 
@@ -100,25 +101,37 @@ namespace SerialAuth::HTTP::Network
                     continue;
                 }
 
-                const int client = accept4(listener.number, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+                const int budget = std::min(count, AcceptLimit);
 
-                if (client < 0 && errno != EAGAIN)
+                for (int taken = 0; taken < budget && connections.size() <= connectionLimit; ++taken)
                 {
-                    const std::string reason = std::generic_category().message(errno);
-                    Logging::Log::Write(Logging::Level::Error, "failed to accept client connection: " + reason);
-                    epoll_ctl(poll.number, EPOLL_CTL_DEL, listener.number, nullptr);
-                    continue;
+                    const int client = accept4(listener.number, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+
+                    if (client < 0 && errno != EAGAIN)
+                    {
+                        const std::string reason = std::generic_category().message(errno);
+                        Logging::Log::Write(Logging::Level::Error, "failed to accept client connection: " + reason);
+                        epoll_ctl(poll.number, EPOLL_CTL_DEL, listener.number, nullptr);
+                    }
+
+                    if (client < 0)
+                    {
+                        break;
+                    }
+
+                    connections.try_emplace(client, System::Descriptor(client));
+
+                    if (!Watch(poll, client, EPOLLIN))
+                    {
+                        connections.erase(client);
+                    }
+
+                    if (taken == 0)
+                    {
+                        epoll_ctl(poll.number, EPOLL_CTL_DEL, listener.number, nullptr);
+                        Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE);
+                    }
                 }
-
-                connections.try_emplace(client, System::Descriptor(client));
-
-                if (!Watch(poll, client, EPOLLIN))
-                {
-                    connections.erase(client);
-                }
-
-                epoll_ctl(poll.number, EPOLL_CTL_DEL, listener.number, nullptr);
-                Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE);
             }
 
             handler.Handle(exchanges);
