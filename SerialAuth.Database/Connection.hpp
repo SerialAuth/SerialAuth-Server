@@ -4,8 +4,10 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 #include "SerialAuth.Database/Queries/Parameters.hpp"
@@ -26,15 +28,27 @@ namespace SerialAuth::Database
             const Queries::Parameters& parameters
         );
 
+        void Send(const Queries::Statement& statement, const Queries::Parameters& parameters);
+        std::optional<Queries::Result> Receive();
+
+        bool IsWaiting() const;
+
     private:
         bool Open();
-        bool Send(std::string_view messages) const;
-        std::optional<Queries::Result> Receive(int timeout) const;
+        bool Write(std::string_view messages);
+        void Fail();
 
         std::string_view m_role;
         std::span<const Queries::Statement> m_statements;
 
         System::Descriptor m_socket{-1};
         std::chrono::steady_clock::time_point m_retryTime;
+        std::chrono::steady_clock::time_point m_deadline;
+
+        std::string m_queued;
+        std::size_t m_pending = 0;
+
+        Queries::Result m_answer;
+        std::size_t m_position = 0;
     };
 }
