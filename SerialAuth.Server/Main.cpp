@@ -11,12 +11,13 @@
 #include "SerialAuth.Logging/Log.hpp"
 #include "SerialAuth.Server/Credentials.hpp"
 #include "SerialAuth.Server/Endpoints.hpp"
+#include "SerialAuth.System/Descriptor.hpp"
 
 int main()
 {
     using namespace SerialAuth;
 
-    const auto createEndpoints = []() -> std::unique_ptr<HTTP::Handler>
+    const auto createEndpoints = [](const System::Descriptor&) -> std::unique_ptr<HTTP::Handler>
     {
         std::optional<Server::Credentials> credentials = Server::Credentials::Load();
 

@@ -48,17 +48,12 @@ namespace SerialAuth::HTTP::Network
     (
         const System::Descriptor& listener,
         const System::Descriptor& shutdown,
+        const System::Descriptor& poll,
         Handler& handler,
         std::size_t workerCount
     )
     {
-        const System::Descriptor poll(epoll_create1(EPOLL_CLOEXEC));
-
-        if (
-            poll.number < 0
-            || !Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE)
-            || !Watch(poll, shutdown.number, EPOLLIN)
-           )
+        if (!Watch(poll, listener.number, EPOLLIN | EPOLLEXCLUSIVE) || !Watch(poll, shutdown.number, EPOLLIN))
         {
             const std::string reason = std::generic_category().message(errno);
             Logging::Log::Write(Logging::Level::Error, "failed to start worker thread: " + reason);
@@ -94,10 +89,17 @@ namespace SerialAuth::HTTP::Network
                     continue;
                 }
 
+                const auto connection = connections.find(number);
+
+                if (connection != connections.end())
+                {
+                    connection->second.Receive(exchanges);
+                    active.emplace_back(number, exchanges.size());
+                    continue;
+                }
+
                 if (number != listener.number)
                 {
-                    connections.at(number).Receive(exchanges);
-                    active.emplace_back(number, exchanges.size());
                     continue;
                 }
 

@@ -4,14 +4,18 @@
 #include "SerialAuth.HTTP/Service.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdlib>
 #include <memory>
+#include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
 
 #include <fcntl.h>
 #include <signal.h>
+#include <sys/epoll.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -44,21 +48,6 @@ namespace SerialAuth::HTTP
             return EXIT_FAILURE;
         }
 
-        const unsigned workerCount = std::max(1U, std::thread::hardware_concurrency());
-        std::vector<std::unique_ptr<Handler>> handlers;
-
-        while (handlers.size() < workerCount)
-        {
-            std::unique_ptr<Handler> handler = createHandler();
-
-            if (handler == nullptr)
-            {
-                return EXIT_FAILURE;
-            }
-
-            handlers.push_back(std::move(handler));
-        }
-
         sigset_t stopSignals{};
         sigemptyset(&stopSignals);
 
@@ -69,8 +58,39 @@ namespace SerialAuth::HTTP
         const System::Descriptor listener(SystemdSocket);
         const System::Descriptor shutdown(signalfd(-1, &stopSignals, SFD_CLOEXEC));
 
+        const unsigned workerCount = std::max(1U, std::thread::hardware_concurrency());
+
+        std::vector<System::Descriptor> polls;
+        std::vector<std::unique_ptr<Handler>> handlers;
+
+        while (polls.size() < workerCount)
+        {
+            const int descriptor = epoll_create1(EPOLL_CLOEXEC);
+
+            if (descriptor < 0)
+            {
+                const std::string reason = std::generic_category().message(errno);
+                Logging::Log::Write(Logging::Level::Error, "failed to start worker thread: " + reason);
+                return EXIT_FAILURE;
+            }
+
+            polls.emplace_back(descriptor);
+        }
+
+        for (const System::Descriptor& poll : polls)
+        {
+            std::unique_ptr<Handler> handler = createHandler(poll);
+
+            if (handler == nullptr)
+            {
+                return EXIT_FAILURE;
+            }
+
+            handlers.push_back(std::move(handler));
+        }
+
         Logging::Log::Write(Logging::Level::Info, "server started");
-        Server::Run(listener, shutdown, handlers);
+        Server::Run(listener, shutdown, polls, handlers);
         Logging::Log::Write(Logging::Level::Info, "server stopped");
 
         return EXIT_SUCCESS;

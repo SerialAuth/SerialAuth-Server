@@ -17,6 +17,7 @@ namespace SerialAuth::HTTP::Network
         (
             const System::Descriptor& listener,
             const System::Descriptor& shutdown,
+            const System::Descriptor& poll,
             Handler& handler,
             std::size_t workerCount
         );

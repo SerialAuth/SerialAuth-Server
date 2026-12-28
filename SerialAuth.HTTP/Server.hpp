@@ -18,6 +18,7 @@ namespace SerialAuth::HTTP
         (
             const System::Descriptor& listener,
             const System::Descriptor& shutdown,
+            std::span<const System::Descriptor> polls,
             std::span<const std::unique_ptr<Handler>> handlers
         );
     };
